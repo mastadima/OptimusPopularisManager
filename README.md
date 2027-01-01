@@ -5,6 +5,28 @@ keyboard. Its main window has a profile list on the left, the keyboard layout
 in the center, and a contextual inspector on the right for the selected key,
 profile, and macro draft.
 
+## MVP architecture
+
+The current branch also includes a Swift/SwiftUI MVP foundation:
+
+- JSON project configuration for layers, conditions, displays, actions, and
+  macros in `Application Support/OptimusPopularisManager/Project.json`.
+- `LayerEngine` and `ConditionEngine` for priority, fallback, active/running
+  application, and keyboard input language conditions.
+- `ActionExecutor` for macros, shell commands, AppleScript, Automator,
+  Shortcuts, clipboard operations, key events, and text insertion.
+- `MockTransport`, `MSDTransport`, and a deliberately unimplemented
+  `LiveTransport` placeholder. The app does not reverse-engineer or write the
+  live USB HID protocol.
+- A three-zone SwiftUI configurator: layer list, 78-key virtual keyboard,
+  and Display/Action inspector with macro editing.
+- A `hidutil` helper for VID `0x4d9` / PID `0x22` consumer-control devices.
+  It is only run explicitly from the Tools menu.
+
+This MVP does not yet send live display frames to the device. The legacy
+Objective-C device code remains available in the project but the Swift MVP is
+the active window. Use the Mock transport for safe interface and macro testing.
+
 > **Important:** GIFs and videos are currently imported as a single still
 > frame. Macro definitions are saved on the Mac and are not yet sent to the
 > keyboard. Animated playback and on-device macros need verification against
@@ -56,10 +78,35 @@ the device protocol has been tested.
 
 ## Requirements
 
-- macOS 11 or later; the project supports Apple silicon Macs.
+- macOS 13 or later; the project supports Apple silicon Macs.
 - Xcode (including Command Line Tools) to build locally.
 - Optimus Popularis keyboard for testing device communication. The app can
   launch without the keyboard connected.
+
+### Accessibility and mock testing
+
+1. Open **System Settings → Privacy & Security → Accessibility**.
+2. Add OptimusPopularisManager to the allowed applications.
+3. Launch the app and keep the **Mock** transport selected.
+4. Add or select a layer, click a virtual key, assign Text/Picture/Date/Time
+   display and a Macro or Shell action, then use **Test Layer**.
+5. Use **Run** or **Run macro** to verify local macro behavior.
+6. The status line in the main window reports whether Accessibility is trusted.
+
+The Macro editor rejects more than 32 steps. `CGEvent` key and text actions
+require Accessibility permission. Shell, AppleScript, Automator, and Shortcuts
+actions run local macOS processes only.
+
+### HID consumer-control helper
+
+Open **Tools → Fix Caps Lock / Consumer Control**. The app runs:
+
+```text
+hidutil property --matching '{"VendorID":1961,"ProductID":34,"DeviceUsagePage":12,"DeviceUsage":1}' --set '{"DeviceEnabled":0}'
+```
+
+The helper is never applied automatically. HID properties can reset after
+reboot. Caps Lock remapping is not changed by this action.
 
 The app looks for a mounted volume containing a `VOPTIMUS` directory; it does
 not require the volume to have a particular name.

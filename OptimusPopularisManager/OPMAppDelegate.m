@@ -11,6 +11,7 @@
 #import "OPMDeviceManager.h"
 #import "OPMUpdateQueue.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "OptimusPopularisManager-Swift.h"
 
 static const CGFloat OPMProfileSidebarWidth = 190.0;
 static const CGFloat OPMInspectorWidth = 350.0;
@@ -47,6 +48,19 @@ static const CGFloat OPMInspectorWidth = 350.0;
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
+    NSRect frame = _window.frame;
+    frame.size = NSMakeSize(1320, 760);
+    [_window setFrame:frame display:NO];
+    _window.styleMask |= NSWindowStyleMaskResizable;
+    _window.minSize = NSMakeSize(1320, 760);
+    _window.title = @"Optimus Popularis Manager";
+    _window.contentViewController = [[OPMMVPViewController alloc] init];
+    return;
+
+    /*
+     Legacy Objective-C configurator code remains below as reference.
+     The Swift MVP is the active application UI.
+    */
     _keyboard = [[OPMKeyboard alloc] initWithType:@"Popularis"];
     _keyboardView = [_keyboard keyboardView];
     _profileStore = [OPMProfileStore sharedStore];

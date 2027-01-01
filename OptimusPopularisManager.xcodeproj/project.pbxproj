@@ -34,6 +34,8 @@
 		CD0000010000000000000017 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD0000010000000000000018 /* AVFoundation.framework */; };
 		CD0000010000000000000019 /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD0000010000000000000020 /* CoreMedia.framework */; };
 		CD0000010000000000000021 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD0000010000000000000022 /* UniformTypeIdentifiers.framework */; };
+		SW0000010000000000000001 /* MVP.swift in Sources */ = {isa = PBXBuildFile; fileRef = SW0000010000000000000002 /* MVP.swift */; };
+		SW0000010000000000000003 /* MVPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SW0000010000000000000004 /* MVPTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -92,6 +94,8 @@
 		CD0000010000000000000018 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		CD0000010000000000000020 /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
 		CD0000010000000000000022 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+		SW0000010000000000000002 /* MVP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MVP.swift; sourceTree = "<group>"; };
+		SW0000010000000000000004 /* MVPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MVPTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -179,6 +183,7 @@
 				CD0000010000000000000007 /* OPMMacroEditorWindowController.m */,
 				CD0000010000000000000011 /* OPMMediaImporter.h */,
 				CD0000010000000000000015 /* OPMMediaImporter.m */,
+				SW0000010000000000000002 /* MVP.swift */,
 				CCBE053A18A1F61E008D203D /* OPMKeyButton.h */,
 				CCBE053B18A1F61E008D203D /* OPMKeyButton.m */,
 				CCB11B9018A31068000AECFE /* OPMUpdateQueue.h */,
@@ -211,6 +216,7 @@
 			isa = PBXGroup;
 			children = (
 				CCBE053018A1F5F5008D203D /* OptimusPopularisManagerTests.m */,
+				SW0000010000000000000004 /* MVPTests.swift */,
 				CCBE052B18A1F5F5008D203D /* Supporting Files */,
 			);
 			path = OptimusPopularisManagerTests;
@@ -339,6 +345,7 @@
 				CCBE051A18A1F5F5008D203D /* OPMAppDelegate.m in Sources */,
 				CCBE053C18A1F61E008D203D /* OPMKeyButton.m in Sources */,
 				CCB11B9218A31068000AECFE /* OPMUpdateQueue.m in Sources */,
+				SW0000010000000000000001 /* MVP.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -347,6 +354,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CCBE053118A1F5F5008D203D /* OptimusPopularisManagerTests.m in Sources */,
+				SW0000010000000000000003 /* MVPTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -428,7 +436,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 			};
@@ -461,7 +469,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -476,6 +484,11 @@
 				INFOPLIST_FILE = "OptimusPopularisManager/OptimusPopularisManager-Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = org.oltica.OptimusPopularisManager;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "OptimusPopularisManager-Swift.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "";
+				DEFINES_MODULE = YES;
+				ARCHS = arm64;
 				WRAPPER_EXTENSION = app;
 			};
 			name = Debug;
@@ -490,6 +503,11 @@
 				INFOPLIST_FILE = "OptimusPopularisManager/OptimusPopularisManager-Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = org.oltica.OptimusPopularisManager;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "OptimusPopularisManager-Swift.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "";
+				DEFINES_MODULE = YES;
+				ARCHS = arm64;
 				WRAPPER_EXTENSION = app;
 			};
 			name = Release;
@@ -511,6 +529,8 @@
 				);
 				INFOPLIST_FILE = "OptimusPopularisManagerTests/OptimusPopularisManagerTests-Info.plist";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				ARCHS = arm64;
 				TEST_HOST = "$(BUNDLE_LOADER)";
 				WRAPPER_EXTENSION = xctest;
 			};
@@ -529,6 +549,8 @@
 				GCC_PREFIX_HEADER = "OptimusPopularisManager/OptimusPopularisManager-Prefix.pch";
 				INFOPLIST_FILE = "OptimusPopularisManagerTests/OptimusPopularisManagerTests-Info.plist";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				ARCHS = arm64;
 				TEST_HOST = "$(BUNDLE_LOADER)";
 				WRAPPER_EXTENSION = xctest;
 			};

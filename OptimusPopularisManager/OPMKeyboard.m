@@ -9,6 +9,7 @@
 #import "OPMKeyboard.h"
 #import "OPMKeyboardView.h"
 #import "OPMKeyButton.h"
+#import "OPMDeviceManager.h"
 
 @interface OPMKeyboard (){
     NSMutableDictionary     *_keyDictionary;

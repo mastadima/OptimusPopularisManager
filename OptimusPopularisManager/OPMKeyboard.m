@@ -9,13 +9,10 @@
 #import "OPMKeyboard.h"
 #import "OPMKeyboardView.h"
 #import "OPMKeyButton.h"
-#import "OPMUpdateQueue.h"
-#import "OPMDeviceManager.h"
 
 @interface OPMKeyboard (){
     NSMutableDictionary     *_keyDictionary;
     NSMutableDictionary     *_defaultImages;
-    NSMutableData           *_layoutData;
     
     OPMKeyboardView         *_keyboardView;
 }
@@ -34,16 +31,6 @@
     if (self = [super init]) {
         _keyDictionary = [[NSMutableDictionary alloc]init];
         _defaultImages = [[NSMutableDictionary alloc]init];
-        _layoutData = [[NSMutableData alloc]init];
-        if (![[NSUserDefaults standardUserDefaults]boolForKey:@"isStatic"]) {
-            for (int i = 0; i<114; i++) {
-                [_layoutData appendBytes:"\x01" length:1];
-            }
-        }else{
-            for (int i = 0; i<114; i++) {
-                [_layoutData appendBytes:"\x00" length:1];
-            }
-        }
         _keyDictionary = [NSMutableDictionary dictionaryWithContentsOfFile:[[NSBundle mainBundle]pathForResource:type ofType:@"plist"]];
         for (int i = 78; i>0; i--) {
             NSString *key = [NSString stringWithFormat:@"%i",i];
@@ -68,18 +55,6 @@
     return _keyboardView;
 }
 
-- (void)updateLayoutFile
-{
-    NSData *layoutData = [_layoutData copy];
-    [[OPMUpdateQueue sharedQueue]addOperationWithBlock:^{
-        NSError *error = nil;
-        if (![OPMDeviceManager writeData:layoutData toRelativePath:@"layout.sys" error:&error] &&
-            ![error.domain isEqualToString:OPMDeviceManagerErrorDomain]) {
-            NSLog(@"Could not write keyboard layout: %@", error);
-        }
-    }];
-}
-
 - (void)updateButton:(NSString *)index withImage:(NSImage *)image
 {
     if ([[_keyDictionary objectForKey:@"screenSizes"] objectForKey:index]) {
@@ -93,14 +68,6 @@
     [_defaultImages enumerateKeysAndObjectsUsingBlock:^(NSString *index, NSImage *image, BOOL *stop) {
         OPMKeyButton *button = [[[_keyDictionary objectForKey:@"screenSizes"] objectForKey:index] objectForKey:@"button"];
         [button setImageLocally:image];
-    }];
-}
-
-- (void)syncCurrentImages
-{
-    [[[_keyDictionary objectForKey:@"screenSizes"] allKeys] enumerateObjectsUsingBlock:^(NSString *index, NSUInteger idx, BOOL *stop) {
-        OPMKeyButton *button = [[[_keyDictionary objectForKey:@"screenSizes"] objectForKey:index] objectForKey:@"button"];
-        [button setImage:[button currentImage]];
     }];
 }
 

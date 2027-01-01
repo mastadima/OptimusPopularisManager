@@ -707,7 +707,11 @@ final class MVPModel: ObservableObject {
         }
         frames = nextFrames
         Task {
-            try? await mock.apply(frames: nextFrames)
+            if transportMode == "Mock" {
+                try? await mock.apply(frames: nextFrames)
+            } else if transportMode == "MSD" {
+                try? await msd.apply(frames: nextFrames)
+            }
             store.project = project
             try? store.save()
         }

@@ -9,6 +9,7 @@ FOUNDATION_EXPORT NSString * const OPMDeviceManagerErrorDomain;
 FOUNDATION_EXPORT NSString * const OPMDeviceWriteDidCompleteNotification;
 FOUNDATION_EXPORT NSString * const OPMDeviceWritePathKey;
 FOUNDATION_EXPORT NSString * const OPMDeviceWriteErrorKey;
+FOUNDATION_EXPORT NSString * const OPMDeviceWriteByteCountKey;
 
 typedef NS_ENUM(NSInteger, OPMDeviceManagerErrorCode) {
     OPMDeviceManagerErrorNotMounted = 1
@@ -18,6 +19,10 @@ typedef NS_ENUM(NSInteger, OPMDeviceManagerErrorCode) {
 
 + (NSURL *)deviceDirectoryURL;
 + (BOOL)isAvailable;
++ (NSURL *)diagnosticLogURL;
++ (NSData *)diagnosticLogData;
++ (void)appendDiagnosticEvent:(NSString *)event details:(NSDictionary<NSString *, id> *)details;
++ (void)recordCurrentDeviceStatus;
 + (BOOL)writeData:(NSData *)data toRelativePath:(NSString *)relativePath error:(NSError **)error;
 
 @end

@@ -55,6 +55,11 @@ static const CGFloat OPMInspectorWidth = 350.0;
     _selectedKeyIndex = 39;
     _automaticSwitchingEnabled = YES;
 
+    [OPMDeviceManager appendDiagnosticEvent:@"application launched" details:@{
+        @"macOS": [NSProcessInfo processInfo].operatingSystemVersionString,
+        @"architecture": [NSProcessInfo processInfo].isTranslated ? @"Rosetta" : @"native"
+    }];
+    [OPMDeviceManager recordCurrentDeviceStatus];
     [self buildConfiguratorWindow];
     [self rebuildProfileList];
     [self applySelectedProfile];
@@ -226,9 +231,15 @@ static const CGFloat OPMInspectorWidth = 350.0;
     _keyboardTitleField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [_keyboardPanel addSubview:_keyboardTitleField];
 
-    _deviceStatusField = [self labelWithText:@"" frame:NSMakeRect(18, height - 64, width - 158, 28) fontSize:12];
+    _deviceStatusField = [self labelWithText:@"" frame:NSMakeRect(18, height - 64, width - 276, 42) fontSize:12];
     _deviceStatusField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [_keyboardPanel addSubview:_deviceStatusField];
+
+    NSButton *exportLogButton = [self buttonWithTitle:@"Экспорт лога…"
+                                                frame:NSMakeRect(width - 264, height - 66, 112, 28)
+                                               action:@selector(exportDiagnosticsLog:)];
+    exportLogButton.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+    [_keyboardPanel addSubview:exportLogButton];
 
     NSButton *retryButton = [self buttonWithTitle:@"Отправить всё"
                                             frame:NSMakeRect(width - 142, height - 66, 128, 28)
@@ -445,15 +456,47 @@ static const CGFloat OPMInspectorWidth = 350.0;
 - (void)deviceMountChanged:(NSNotification *)notification
 {
     [self updateDeviceStatus];
+    [OPMDeviceManager recordCurrentDeviceStatus];
 }
 
 - (IBAction)scanForKeyboard:(id)sender
 {
     [self updateDeviceStatus];
+    [OPMDeviceManager recordCurrentDeviceStatus];
     if ([OPMKeyboard isAvailable]) {
         [_keyboard updateLayoutFile];
         [_keyboard syncCurrentImages];
     }
+}
+
+- (IBAction)exportDiagnosticsLog:(id)sender
+{
+    [OPMDeviceManager appendDiagnosticEvent:@"diagnostics export requested" details:@{}];
+    NSData *logData = [OPMDeviceManager diagnosticLogData];
+    if (!logData.length) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Журнал пока пуст";
+        alert.informativeText = @"Подключите клавиатуру, повторите действие с ошибкой и экспортируйте журнал ещё раз.";
+        [alert runModal];
+        return;
+    }
+
+    NSSavePanel *panel = [NSSavePanel savePanel];
+    panel.nameFieldStringValue = @"OptimusPopularisManager-Diagnostics.log";
+    panel.prompt = @"Сохранить журнал";
+    if ([panel runModal] != NSModalResponseOK || !panel.URL) {
+        return;
+    }
+
+    NSError *error = nil;
+    if (![logData writeToURL:panel.URL options:NSDataWritingAtomic error:&error]) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Не удалось сохранить журнал";
+        alert.informativeText = error.localizedDescription ?: @"Проверьте доступ к выбранной папке.";
+        [alert runModal];
+        return;
+    }
+    [OPMDeviceManager appendDiagnosticEvent:@"diagnostics exported" details:@{@"bytes": @(logData.length)}];
 }
 
 - (void)updateDeviceStatus
@@ -471,9 +514,15 @@ static const CGFloat OPMInspectorWidth = 350.0;
     NSString *path = notification.userInfo[OPMDeviceWritePathKey];
     NSError *error = notification.userInfo[OPMDeviceWriteErrorKey];
     if (error) {
-        _deviceStatusField.stringValue = [NSString stringWithFormat:@"Не удалось записать %@: %@",
-                                                                    path ?: @"файл",
-                                                                    error.localizedDescription];
+        [OPMDeviceManager appendDiagnosticEvent:@"write result shown"
+                                        details:@{@"path": path ?: @"unknown",
+                                                  @"error": error.localizedDescription ?: @"unknown error"}];
+        NSString *errorDescription = error.localizedDescription ?: @"ошибка";
+        if ([error.domain isEqualToString:NSCocoaErrorDomain] && error.code == NSFileWriteOutOfSpaceError) {
+            errorDescription = @"на томе клавиатуры не осталось свободного места";
+        }
+        _deviceStatusField.stringValue = [NSString stringWithFormat:@"Не удалось записать %@: %@. Освободите место на томе и повторите.",
+                                                                    path ?: @"файл", errorDescription];
         _deviceStatusField.textColor = [NSColor systemRedColor];
         return;
     }

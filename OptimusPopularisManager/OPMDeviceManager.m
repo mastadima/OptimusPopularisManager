@@ -9,8 +9,18 @@ NSString * const OPMDeviceManagerErrorDomain = @"org.oltica.OptimusPopularisMana
 NSString * const OPMDeviceWriteDidCompleteNotification = @"OPMDeviceWriteDidCompleteNotification";
 NSString * const OPMDeviceWritePathKey = @"path";
 NSString * const OPMDeviceWriteErrorKey = @"error";
+NSString * const OPMDeviceWriteByteCountKey = @"byteCount";
+
+static NSLock *OPMDiagnosticLogLock;
 
 @implementation OPMDeviceManager
+
++ (void)initialize
+{
+    if (self == [OPMDeviceManager class]) {
+        OPMDiagnosticLogLock = [[NSLock alloc] init];
+    }
+}
 
 + (NSURL *)deviceDirectoryURL
 {
@@ -26,64 +36,243 @@ NSString * const OPMDeviceWriteErrorKey = @"error";
     return nil;
 }
 
++ (NSURL *)diagnosticLogURL
+{
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSURL *supportURL = [fileManager URLForDirectory:NSApplicationSupportDirectory
+                                            inDomain:NSUserDomainMask
+                                   appropriateForURL:nil
+                                              create:YES
+                                               error:nil];
+    if (!supportURL) {
+        NSLog(@"Could not locate Application Support for diagnostics.");
+        return nil;
+    }
+    NSURL *appURL = [supportURL URLByAppendingPathComponent:@"OptimusPopularisManager" isDirectory:YES];
+    NSError *error = nil;
+    if (![fileManager createDirectoryAtURL:appURL
+               withIntermediateDirectories:YES
+                                attributes:nil
+                                     error:&error]) {
+        NSLog(@"Could not create diagnostics directory: %@", error);
+        return nil;
+    }
+    return [appURL URLByAppendingPathComponent:@"Diagnostics.log"];
+}
+
++ (NSData *)diagnosticLogData
+{
+    NSURL *logURL = [self diagnosticLogURL];
+    if (!logURL) {
+        return nil;
+    }
+    [OPMDiagnosticLogLock lock];
+    NSData *data = [NSData dataWithContentsOfURL:logURL];
+    [OPMDiagnosticLogLock unlock];
+    return data;
+}
+
++ (void)appendDiagnosticEvent:(NSString *)event details:(NSDictionary<NSString *,id> *)details
+{
+    NSURL *logURL = [self diagnosticLogURL];
+    if (!logURL) {
+        return;
+    }
+
+    NSMutableString *line = [NSMutableString stringWithFormat:@"%@ %@",
+                             [[NSDate date] descriptionWithLocale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]],
+                             event ?: @"event"];
+    for (NSString *key in [[details allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+        id value = details[key];
+        [line appendFormat:@" | %@=%@", key, value];
+    }
+    [line appendString:@"\n"];
+    NSData *lineData = [line dataUsingEncoding:NSUTF8StringEncoding];
+
+    [OPMDiagnosticLogLock lock];
+    NSDictionary *logAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:logURL.path error:nil];
+    if ([logAttributes[NSFileSize] unsignedLongLongValue] > 2 * 1024 * 1024) {
+        NSFileHandle *truncateHandle = [NSFileHandle fileHandleForWritingAtPath:logURL.path];
+        [truncateHandle truncateFileAtOffset:0];
+        [truncateHandle closeFile];
+    }
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:logURL.path];
+    if (!handle) {
+        [[NSFileManager defaultManager] createFileAtPath:logURL.path contents:nil attributes:nil];
+        handle = [NSFileHandle fileHandleForWritingAtPath:logURL.path];
+    }
+    if (handle) {
+        @try {
+            [handle seekToEndOfFile];
+            [handle writeData:lineData];
+            [handle closeFile];
+        } @catch (NSException *exception) {
+            NSLog(@"Could not append diagnostics log: %@", exception);
+        }
+    }
+    [OPMDiagnosticLogLock unlock];
+}
+
++ (void)recordCurrentDeviceStatus
+{
+    NSURL *deviceURL = [self deviceDirectoryURL];
+    if (!deviceURL) {
+        [self appendDiagnosticEvent:@"device status" details:@{@"mounted": @NO}];
+        return;
+    }
+
+    NSURL *volumeURL = [deviceURL URLByDeletingLastPathComponent];
+    NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfFileSystemForPath:volumeURL.path error:nil];
+    NSDictionary *appInfo = [[NSBundle mainBundle] infoDictionary];
+    NSString *version = appInfo[@"CFBundleShortVersionString"] ?: @"unknown";
+    NSString *build = appInfo[(NSString *)kCFBundleVersionKey] ?: @"unknown";
+    [self appendDiagnosticEvent:@"device status"
+                        details:@{@"mounted": @YES,
+                                  @"volume": volumeURL.lastPathComponent ?: @"unknown",
+                                  @"freeBytes": attributes[NSFileSystemFreeSize] ?: @"unknown",
+                                  @"totalBytes": attributes[NSFileSystemSize] ?: @"unknown",
+                                  @"macOS": [NSProcessInfo processInfo].operatingSystemVersionString,
+                                  @"appVersion": version,
+                                  @"appBuild": build}];
+}
+
 + (BOOL)isAvailable
 {
     return [self deviceDirectoryURL] != nil;
 }
 
++ (BOOL)writeDataInPlace:(NSData *)data toURL:(NSURL *)url error:(NSError **)error
+{
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:url.path];
+    if (!handle) {
+        if (error) {
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain
+                                         code:NSFileWriteNoPermissionError
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Could not open the existing device file for writing."}];
+        }
+        return NO;
+    }
+
+    @try {
+        [handle seekToFileOffset:0];
+        [handle writeData:data];
+        [handle synchronizeFile];
+        [handle closeFile];
+        return YES;
+    } @catch (NSException *exception) {
+        [handle closeFile];
+        if (error) {
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain
+                                         code:NSFileWriteUnknownError
+                                     userInfo:@{NSLocalizedDescriptionKey: exception.reason ?: @"Could not update the existing device file."}];
+        }
+        return NO;
+    }
+}
+
 + (BOOL)writeData:(NSData *)data toRelativePath:(NSString *)relativePath error:(NSError **)error
 {
     if (!data || relativePath.length == 0 || relativePath.isAbsolutePath) {
-        if (error) {
-            *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                         code:NSFileWriteInvalidFileNameError
-                                     userInfo:@{NSLocalizedDescriptionKey: @"A relative device path and data are required."}];
-        }
+        NSError *writeError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                  code:NSFileWriteInvalidFileNameError
+                                              userInfo:@{NSLocalizedDescriptionKey: @"A relative device path and data are required."}];
+        if (error) *error = writeError;
+        [self appendDiagnosticEvent:@"write rejected" details:@{@"path": relativePath ?: @"(nil)",
+                                                                 @"error": writeError.localizedDescription}];
+        [self postWriteResultForPath:relativePath error:writeError byteCount:data.length];
         return NO;
     }
 
     NSURL *deviceURL = [self deviceDirectoryURL];
     if (!deviceURL) {
-        if (error) {
-            *error = [NSError errorWithDomain:OPMDeviceManagerErrorDomain
-                                         code:OPMDeviceManagerErrorNotMounted
-                                     userInfo:@{NSLocalizedDescriptionKey: @"Optimus Popularis storage is not mounted."}];
-        }
+        NSError *writeError = [NSError errorWithDomain:OPMDeviceManagerErrorDomain
+                                                  code:OPMDeviceManagerErrorNotMounted
+                                              userInfo:@{NSLocalizedDescriptionKey: @"Optimus Popularis storage is not mounted."}];
+        if (error) *error = writeError;
+        [self appendDiagnosticEvent:@"write failed" details:@{@"path": relativePath,
+                                                               @"bytes": @(data.length),
+                                                               @"error": writeError.localizedDescription}];
+        [self postWriteResultForPath:relativePath error:writeError byteCount:data.length];
         return NO;
     }
 
     NSArray<NSString *> *components = [relativePath pathComponents];
     if ([components containsObject:@".."]) {
-        if (error) {
-            *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                         code:NSFileWriteInvalidFileNameError
-                                     userInfo:@{NSLocalizedDescriptionKey: @"The device path cannot escape its VOPTIMUS directory."}];
-        }
+        NSError *writeError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                  code:NSFileWriteInvalidFileNameError
+                                              userInfo:@{NSLocalizedDescriptionKey: @"The device path cannot escape its VOPTIMUS directory."}];
+        if (error) *error = writeError;
+        [self appendDiagnosticEvent:@"write rejected" details:@{@"path": relativePath,
+                                                                 @"error": writeError.localizedDescription}];
+        [self postWriteResultForPath:relativePath error:writeError byteCount:data.length];
         return NO;
     }
 
+    NSURL *volumeURL = [deviceURL URLByDeletingLastPathComponent];
+    NSDictionary *volumeAttributes = [[NSFileManager defaultManager] attributesOfFileSystemForPath:volumeURL.path error:nil];
+    NSNumber *freeBytes = volumeAttributes[NSFileSystemFreeSize];
+    NSNumber *totalBytes = volumeAttributes[NSFileSystemSize];
     NSURL *destinationURL = deviceURL;
     for (NSString *component in components) {
         destinationURL = [destinationURL URLByAppendingPathComponent:component];
     }
 
+    NSDictionary *existingAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:destinationURL.path error:nil];
+    NSMutableDictionary *details = [@{@"path": relativePath,
+                                      @"bytes": @(data.length),
+                                      @"volume": volumeURL.lastPathComponent ?: @"(unknown)",
+                                      @"freeBytesBefore": freeBytes ?: @"unknown",
+                                      @"totalBytes": totalBytes ?: @"unknown",
+                                      @"existingBytes": existingAttributes[NSFileSize] ?: @"none",
+                                      @"writeMode": @"atomic replacement"} mutableCopy];
+    if ([relativePath isEqualToString:@"order.sys"]) {
+        NSString *command = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (command) details[@"command"] = command;
+    }
+
     NSError *writeError = nil;
     BOOL written = [data writeToURL:destinationURL options:NSDataWritingAtomic error:&writeError];
+    if (!written && [writeError.domain isEqualToString:NSCocoaErrorDomain] &&
+        writeError.code == NSFileWriteOutOfSpaceError &&
+        [existingAttributes[NSFileSize] unsignedLongLongValue] == data.length) {
+        NSError *fallbackError = nil;
+        if ([self writeDataInPlace:data toURL:destinationURL error:&fallbackError]) {
+            details[@"atomicError"] = writeError.localizedDescription ?: @"out of space";
+            details[@"writeMode"] = @"in-place update after atomic write ran out of space";
+            writeError = nil;
+            written = YES;
+        } else {
+            details[@"atomicError"] = writeError.localizedDescription ?: @"out of space";
+            details[@"writeMode"] = @"in-place update fallback failed";
+            writeError = fallbackError ?: writeError;
+        }
+    }
     if (error) {
         *error = writeError;
     }
-    if (written || ![writeError.domain isEqualToString:OPMDeviceManagerErrorDomain]) {
-        NSMutableDictionary *userInfo = [@{OPMDeviceWritePathKey: relativePath} mutableCopy];
-        if (writeError) {
-            userInfo[OPMDeviceWriteErrorKey] = writeError;
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [[NSNotificationCenter defaultCenter] postNotificationName:OPMDeviceWriteDidCompleteNotification
-                                                                object:self
-                                                              userInfo:userInfo];
-        });
+    if (written) {
+        details[@"result"] = @"success";
+    } else {
+        details[@"result"] = @"failure";
+        details[@"errorDomain"] = writeError.domain ?: @"unknown";
+        details[@"errorCode"] = @(writeError.code);
+        details[@"error"] = writeError.localizedDescription ?: @"unknown error";
     }
+    [self appendDiagnosticEvent:@"device file write" details:details];
+    [self postWriteResultForPath:relativePath error:writeError byteCount:data.length];
     return written;
+}
+
++ (void)postWriteResultForPath:(NSString *)relativePath error:(NSError *)error byteCount:(NSUInteger)byteCount
+{
+    NSMutableDictionary *userInfo = [@{OPMDeviceWritePathKey: relativePath ?: @"(unknown)",
+                                       OPMDeviceWriteByteCountKey: @(byteCount)} mutableCopy];
+    if (error) userInfo[OPMDeviceWriteErrorKey] = error;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:OPMDeviceWriteDidCompleteNotification
+                                                            object:self
+                                                          userInfo:userInfo];
+    });
 }
 
 @end

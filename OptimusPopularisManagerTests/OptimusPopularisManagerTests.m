@@ -8,6 +8,7 @@
 
 #import <XCTest/XCTest.h>
 #import "../OptimusPopularisManager/OPMKeyButton.h"
+#import "../OptimusPopularisManager/OPMDeviceManager.h"
 #import "../OptimusPopularisManager/OPMProfileStore.h"
 #import "../OptimusPopularisManager/OPMMediaImporter.h"
 
@@ -136,6 +137,21 @@
 
     XCTAssertNil(data);
     XCTAssertNotNil(error);
+}
+
+- (void)testDiagnosticLogStoresDeviceWriteFailureDetails
+{
+    NSString *marker = [[NSUUID UUID] UUIDString];
+    [OPMDeviceManager appendDiagnosticEvent:@"test write failure"
+                                    details:@{@"path": @"dynamic/014.sys",
+                                              @"marker": marker,
+                                              @"error": @"volume is out of space"}];
+    NSString *log = [[NSString alloc] initWithData:[OPMDeviceManager diagnosticLogData]
+                                          encoding:NSUTF8StringEncoding];
+
+    XCTAssertTrue([log containsString:marker]);
+    XCTAssertTrue([log containsString:@"dynamic/014.sys"]);
+    XCTAssertTrue([log containsString:@"volume is out of space"]);
 }
 
 @end

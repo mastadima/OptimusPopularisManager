@@ -159,10 +159,9 @@ These are development artifacts, not signed/notarized release installers.
    verify the physical key display yourself. Image orientation, colors, and
    whether this firmware consumes that file format still require confirmation
    on the device.
-5. Press **Отправить всё** to rewrite `layout.sys` and resend the current
-   profile's key images. Use this after reconnecting if you want to retry the
-   current configuration. The status shows file-write success or an error; it
-   cannot read back whether the screens updated.
+5. Use **Проверить** to refresh the connection status. Mass resend of all key
+   image and layout files is intentionally disabled: on a full device volume it
+   can overwrite every screen, and firmware acceptance is not verified.
 6. Test the brightness slider separately and confirm the physical result.
    Avoid relying on the local macro editor: its definitions are not sent to or
    executed by the keyboard.
@@ -176,8 +175,10 @@ When the keyboard is disconnected, you can still try the app's local UI,
 profiles, and macro editor, but changes cannot be written to the device.
 Device writes, brightness commands, frame appearance/orientation, and whether
 the current firmware consumes the written files need to be tested with the
-physical keyboard. In particular, GIF/video import only writes a static image;
-it does not animate the display.
+physical keyboard. The app currently sends only explicitly changed key images;
+bulk layout and image resending is disabled until the file format and update
+sequence are confirmed. In particular, GIF/video import only writes a static
+image; it does not animate the display.
 
 The original Configurator's full layer/condition and display/action plugin
 model is not implemented yet. The macro editor currently stores local drafts

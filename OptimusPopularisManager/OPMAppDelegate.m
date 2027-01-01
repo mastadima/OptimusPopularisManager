@@ -240,10 +240,10 @@ static const CGFloat OPMInspectorWidth = 350.0;
     exportLogButton.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     [_keyboardPanel addSubview:exportLogButton];
 
-    NSButton *retryButton = [self buttonWithTitle:@"Отправить всё"
+    NSButton *retryButton = [self buttonWithTitle:@"Проверить"
                                             frame:NSMakeRect(width - 142, height - 66, 128, 28)
                                            action:@selector(scanForKeyboard:)];
-    retryButton.toolTip = @"Повторно отправить раскладку и изображения текущего профиля на носитель клавиатуры.";
+    retryButton.toolTip = @"Проверить, подключён ли том клавиатуры. Массовая отправка отключена до проверки протокола.";
     retryButton.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     [_keyboardPanel addSubview:retryButton];
 
@@ -462,10 +462,6 @@ static const CGFloat OPMInspectorWidth = 350.0;
 {
     [self updateDeviceStatus];
     [OPMDeviceManager recordCurrentDeviceStatus];
-    if ([OPMKeyboard isAvailable]) {
-        [_keyboard updateLayoutFile];
-        [_keyboard syncCurrentImages];
-    }
 }
 
 - (IBAction)exportDiagnosticsLog:(id)sender
@@ -502,8 +498,8 @@ static const CGFloat OPMInspectorWidth = 350.0;
 {
     BOOL connected = [OPMKeyboard isAvailable];
     _deviceStatusField.stringValue = connected
-        ? @"Найден том VOPTIMUS. Можно отправлять файлы; подтверждение экрана недоступно."
-        : @"Том VOPTIMUS не найден. Подключите клавиатуру и нажмите «Отправить всё».";
+        ? @"Найден том VOPTIMUS. Массовая запись отключена; проверяйте изменения по одной клавише."
+        : @"Том VOPTIMUS не найден. Подключите клавиатуру и нажмите «Проверить».";
     _deviceStatusField.textColor = connected ? [NSColor systemGreenColor] : [NSColor secondaryLabelColor];
     _brightnessSlider.enabled = connected;
 }

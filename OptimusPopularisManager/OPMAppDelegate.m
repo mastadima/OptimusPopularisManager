@@ -57,7 +57,7 @@ static const CGFloat OPMInspectorWidth = 350.0;
 
     [OPMDeviceManager appendDiagnosticEvent:@"application launched" details:@{
         @"macOS": [NSProcessInfo processInfo].operatingSystemVersionString,
-        @"architecture": [NSProcessInfo processInfo].isRosettaTranslated ? @"Rosetta" : @"native"
+        @"architecture": [NSProcessInfo processInfo].isTranslated ? @"Rosetta" : @"native"
     }];
     [OPMDeviceManager recordCurrentDeviceStatus];
     [self buildConfiguratorWindow];

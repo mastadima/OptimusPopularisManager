@@ -64,6 +64,24 @@ the device protocol has been tested.
 The app looks for a mounted volume containing a `VOPTIMUS` directory; it does
 not require the volume to have a particular name.
 
+### Diagnostics and device write errors
+
+The app records a local plain-text diagnostic log at:
+
+```text
+~/Library/Application Support/OptimusPopularisManager/Diagnostics.log
+```
+
+Use **Экспорт лога…** in the main window to save a copy to share when
+reporting a problem. The log records app/macOS versions, the detected volume's
+free and total capacity, device file paths relative to `VOPTIMUS`, byte
+counts, brightness command text, and write errors. It does not record image
+contents or the full path of the selected media. To diagnose a problem, launch
+the app with the keyboard connected, reproduce the brightness or image-write
+failure once, then export and share the log. If a write reports that the volume
+is out of space, stop retrying bulk transfers and check the mounted volume's
+available capacity. Do not format the keyboard volume.
+
 ## Build and run with Xcode
 
 1. Clone the repository and open `OptimusPopularisManager.xcodeproj` in Xcode.
@@ -160,6 +178,12 @@ Device writes, brightness commands, frame appearance/orientation, and whether
 the current firmware consumes the written files need to be tested with the
 physical keyboard. In particular, GIF/video import only writes a static image;
 it does not animate the display.
+
+The original Configurator's full layer/condition and display/action plugin
+model is not implemented yet. The macro editor currently stores local drafts
+only; neither those definitions nor macro execution on the keyboard are
+implemented. These features require confirming the keyboard's firmware file
+and command formats before claiming device support.
 
 ## Current limitations and follow-up
 

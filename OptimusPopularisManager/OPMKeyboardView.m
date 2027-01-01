@@ -12,6 +12,7 @@
 #import "OPMKeyButton.h"
 #import "OPMProfileStore.h"
 #import "OPMMediaImporter.h"
+#import "OPMDeviceManager.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface OPMKeyboardView (){
@@ -139,12 +140,19 @@
     NSError *error = nil;
     NSImage *image = [OPMMediaImporter imageForMediaAtURL:panel.URL error:&error];
     if (!image) {
+        [OPMDeviceManager appendDiagnosticEvent:@"media import failed"
+                                        details:@{@"key": @(keyIndex),
+                                                  @"fileExtension": panel.URL.pathExtension ?: @"unknown",
+                                                  @"error": error.localizedDescription ?: @"unknown error"}];
         NSAlert *alert = [NSAlert new];
         alert.messageText = @"Не удалось загрузить файл";
         alert.informativeText = error.localizedDescription ?: @"Не удалось обработать выбранный файл.";
         [alert runModal];
         return;
     }
+    [OPMDeviceManager appendDiagnosticEvent:@"media imported"
+                                    details:@{@"key": @(keyIndex),
+                                              @"fileExtension": panel.URL.pathExtension ?: @"unknown"}];
 
     for (NSView *subview in self.subviews) {
         if ([subview isKindOfClass:[NSImageView class]] && subview.tag == keyIndex) {

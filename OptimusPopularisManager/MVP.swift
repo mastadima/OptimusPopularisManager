@@ -406,13 +406,7 @@ final class MSDTransport: KeyboardTransport {
     }
 
     func apply(frames: [Int: DisplayFrame]) async throws {
-        guard let volume = findVolume() else {
-            throw MVPError.execution("Том VOPTIMUS не найден")
-        }
-        let layoutURL = volume.appendingPathComponent("layout.sys")
-        let layout = Data(repeating: 1, count: 114)
-        try layout.write(to: layoutURL, options: .atomic)
-        LogStore.shared.append("MSDTransport: записан layout.sys, кадров не отправлено до протокола живого USB")
+        throw MVPError.execution("MSD не поддерживает передачу кадров. Используйте основное окно для загрузки изображений; транспорт клавиатуры не реализован.")
     }
 
     func keyPressHandler(_ handler: @escaping (Int) -> Void) {
@@ -657,6 +651,7 @@ final class MVPModel: ObservableObject {
     @Published var errorText: String?
     @Published var autoSwitching = true
     @Published var transportMode = "Mock"
+    @Published var accessibilityStatus = false
 
     let store = ProjectStore.shared
     private let engine = LayerEngine()
@@ -667,7 +662,14 @@ final class MVPModel: ObservableObject {
 
     init() {
         project = store.project
-        selectedLayerID = project.layers.sorted { $0.priority > $1.priority }.first?.id
+        accessibilityStatus = executor.accessibilityTrusted()
+        selectedLayerID = project.layers.first(where: { layer in
+            layer.enabled && layer.conditions.contains(where: {
+                if case .always = $0 { return true }
+                return false
+            })
+        })?.id
+            ?? project.layers.sorted { $0.priority > $1.priority }.first?.id
         executor.log = { [weak self] message in
             self?.logText = message
         }
@@ -705,7 +707,6 @@ final class MVPModel: ObservableObject {
     }
 
     func refresh() {
-        project = store.project
         let context = ConditionEngine().currentContext()
         resolved = engine.resolve(project, context: context)
         var nextFrames: [Int: DisplayFrame] = [:]
@@ -714,14 +715,19 @@ final class MVPModel: ObservableObject {
             nextFrames[index] = resolver.resolve(display, keyIndex: index)
         }
         frames = nextFrames
-        Task {
-            if transportMode == "Mock" {
-                try? await mock.apply(frames: nextFrames)
-            } else if transportMode == "MSD" {
-                try? await msd.apply(frames: nextFrames)
+        Task { @MainActor in
+            do {
+                if transportMode == "Mock" {
+                    try await mock.apply(frames: nextFrames)
+                } else if transportMode == "MSD" {
+                    try await msd.apply(frames: nextFrames)
+                } else {
+                    throw MVPError.execution("Живой USB-транспорт не реализован. Для загрузки изображений используйте основное окно.")
+                }
+            } catch {
+                errorText = error.localizedDescription
+                LogStore.shared.append("Транспорт: \(error.localizedDescription)")
             }
-            store.project = project
-            try? store.save()
         }
     }
 
@@ -798,7 +804,6 @@ final class MVPModel: ObservableObject {
         do {
             try msd.start()
             try await msd.apply(frames: frames)
-            try msd.writeProjectJSON(project)
         } catch {
             errorText = error.localizedDescription
         }
@@ -806,10 +811,16 @@ final class MVPModel: ObservableObject {
 
     func fixAccessibility() {
         _ = executor.accessibilityTrusted(prompt: true)
+        refreshAccessibilityStatus()
+        if !accessibilityStatus,
+           let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(settingsURL)
+            errorText = "Добавьте Optimus Popularis Manager в разделе Accessibility, затем нажмите «Проверить доступ»."
+        }
     }
 
-    var accessibilityStatus: Bool {
-        executor.accessibilityTrusted(prompt: false)
+    func refreshAccessibilityStatus() {
+        accessibilityStatus = executor.accessibilityTrusted()
     }
 }
 
@@ -1146,15 +1157,21 @@ struct MVPMainView: View {
                     Text(model.accessibilityStatus ? "Accessibility: OK" : "Accessibility: требуется")
                         .font(.caption)
                         .foregroundColor(model.accessibilityStatus ? .green : .orange)
-                    Button("Разрешить") { model.fixAccessibility() }
-                    Picker("Транспорт", selection: $model.transportMode) {
-                        Text("Mock").tag("Mock")
-                        Text("MSD").tag("MSD")
-                        Text("Live (TODO)").tag("Live")
+                    Button(model.accessibilityStatus ? "Проверить доступ" : "Настроить доступ") {
+                        if model.accessibilityStatus {
+                            model.refreshAccessibilityStatus()
+                        } else {
+                            model.fixAccessibility()
+                        }
                     }
-                    .frame(width: 170)
+                    Picker("Режим", selection: $model.transportMode) {
+                        Text("Mock — только экран").tag("Mock")
+                        Text("MSD — не поддерживается").tag("MSD")
+                        Text("Live — недоступен").tag("Live")
+                    }
+                    .frame(width: 205)
                     Button("Test Layer") { model.refresh() }
-                    Button("Apply MSD") {
+                    Button("Test MSD") {
                         model.transportMode = "MSD"
                         Task { await model.applyMSD() }
                     }
@@ -1183,6 +1200,9 @@ struct MVPMainView: View {
         .frame(minWidth: 1320, minHeight: 760)
         .onAppear {
             model.refresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.refreshAccessibilityStatus()
         }
     }
 }

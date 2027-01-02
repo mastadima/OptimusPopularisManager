@@ -71,6 +71,31 @@ final class LayerEngineTests: XCTestCase {
         XCTAssertThrowsError(try Macro(name: "too long", steps: steps).validate())
     }
 
+    @MainActor
+    func testEditingKeyConfigSurvivesRefresh() {
+        let model = MVPModel()
+        guard let alwaysLayer = model.project.layers.first(where: { layer in
+            layer.conditions.contains(where: {
+                if case .always = $0 { return true }
+                return false
+            })
+        }) else {
+            XCTFail("Expected a default always-active layer")
+            return
+        }
+        model.selectedLayerID = alwaysLayer.id
+        let expected = KeyConfig(display: .text(text: "preview", fontSize: 12, colorHex: "#FFFFFF"),
+                                 action: ActionConfig.none)
+
+        model.setKeyConfig(expected, for: 0)
+
+        if case .text(let text, _, _)? = model.keyConfig(for: 0).display {
+            XCTAssertEqual(text, "preview")
+        } else {
+            XCTFail("Edited display should remain in the selected layer after refresh")
+        }
+    }
+
     func testProjectJSONRoundTrip() throws {
         let layer = Layer(id: UUID(), name: "JSON", priority: 1, enabled: true,
                           conditions: [.always],

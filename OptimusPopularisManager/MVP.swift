@@ -533,7 +533,8 @@ final class ActionExecutor {
     var log: (String) -> Void = { _ in }
 
     func accessibilityTrusted(prompt: Bool = false) -> Bool {
-        let options = prompt ? [kAXTrustedCheckOptionPrompt as String: true] as CFDictionary : [:] as CFDictionary
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options = prompt ? [promptKey: true] as CFDictionary : [:] as CFDictionary
         return AXIsProcessTrustedWithOptions(options)
     }
 
@@ -573,8 +574,9 @@ final class ActionExecutor {
             }
             let source = CGEventSource(stateID: .hidSystemState)
             let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
-            text.utf16.withUnsafeBufferPointer { buffer in
-                event?.keyboardSetUnicodeString(stringLength: text.utf16.count, unicodeString: buffer.baseAddress)
+            let characters = Array(text.utf16)
+            characters.withUnsafeBufferPointer { buffer in
+                event?.keyboardSetUnicodeString(stringLength: characters.count, unicodeString: buffer.baseAddress)
             }
             event?.post(tap: .cghidEventTap)
             let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
@@ -677,21 +679,27 @@ final class MVPModel: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.refresh()
+            Task { @MainActor [weak self] in
+                self?.refresh()
+            }
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didLaunchApplicationNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.refresh()
+            Task { @MainActor [weak self] in
+                self?.refresh()
+            }
         }
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.refresh()
+            Task { @MainActor [weak self] in
+                self?.refresh()
+            }
         }
         refresh()
     }
@@ -1240,7 +1248,7 @@ public final class OPMMVPViewController: NSViewController {
 
     @objc private func openLogs(_ sender: Any?) {
         NSWorkspace.shared.selectFile(LogStore.shared.logURL.path,
-                                      inFileViewerRootedAt: LogStore.shared.logURL.deletingLastPathComponent().path)
+                                      inFileViewerRootedAtPath: LogStore.shared.logURL.deletingLastPathComponent().path)
     }
 }
 

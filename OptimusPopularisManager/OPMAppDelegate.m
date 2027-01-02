@@ -405,7 +405,7 @@ static const CGFloat OPMInspectorWidth = 350.0;
     for (NSInteger key = 1; key <= 78; key++) {
         NSImage *image = [_profileStore imageForKey:key bundleIdentifier:_selectedProfileBundleIdentifier];
         if (image) {
-            [_keyboard updateButton:[NSString stringWithFormat:@"%ld", (long)key] withImage:image];
+            [_keyboard updateButtonLocally:[NSString stringWithFormat:@"%ld", (long)key] withImage:image];
         }
     }
     [_keyboardView refreshImages];

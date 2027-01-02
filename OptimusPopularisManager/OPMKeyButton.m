@@ -107,18 +107,30 @@
         return;
     }
 
+    [OPMDeviceManager appendDiagnosticEvent:@"key image update requested"
+                                    details:@{@"key": @(_index), @"generation": @(generation)}];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSImage *image = [self prepareImageForDisplay:newImage size:self->_size];
         NSError *encodingError = nil;
         NSData *imageData = [self deviceDataForImage:image error:&encodingError];
         if (!imageData) {
+            [OPMDeviceManager appendDiagnosticEvent:@"key image encoding failed"
+                                            details:@{@"key": @(self->_index),
+                                                      @"width": @(self->_size.width),
+                                                      @"height": @(self->_size.height),
+                                                      @"bufferBytes": @(self->_dataSize),
+                                                      @"error": encodingError.localizedDescription ?: @"unknown error"}];
             NSLog(@"Could not encode key %ld image: %@", (long)self->_index, encodingError);
             return;
         }
 
+        [OPMDeviceManager appendDiagnosticEvent:@"key image encoded"
+                                        details:@{@"key": @(self->_index), @"bytes": @(imageData.length)}];
         [[OPMUpdateQueue sharedQueue]addOperationWithBlock:^{
             @synchronized (self) {
                 if (generation != self->_imageUpdateGeneration) {
+                    [OPMDeviceManager appendDiagnosticEvent:@"key image write superseded"
+                                                    details:@{@"key": @(self->_index), @"generation": @(generation)}];
                     return;
                 }
             }
@@ -192,10 +204,15 @@
         return nil;
     }
 
-    NSUInteger pixelCount = (NSUInteger)bitmap.pixelsWide * (NSUInteger)bitmap.pixelsHigh;
+    NSUInteger pixelWidth = (NSUInteger)bitmap.pixelsWide;
+    NSUInteger pixelHeight = (NSUInteger)bitmap.pixelsHigh;
+    NSUInteger pixelCount = pixelWidth * pixelHeight;
     NSUInteger samplesPerPixel = (NSUInteger)bitmap.samplesPerPixel;
-    NSUInteger sourceLength = pixelCount * samplesPerPixel;
-    if (pixelCount == 0 || samplesPerPixel < 3 || pixelCount > (NSUInteger)_dataSize / 3) {
+    NSUInteger minimumRowBytes = pixelWidth * samplesPerPixel;
+    if (pixelCount == 0 ||
+        (bitmap.hasAlpha ? samplesPerPixel != 4 : samplesPerPixel != 3) ||
+        bitmap.bytesPerRow < minimumRowBytes ||
+        pixelCount > (NSUInteger)_dataSize / 3) {
         if (error) {
             *error = [NSError errorWithDomain:NSCocoaErrorDomain
                                          code:NSFileReadCorruptFileError
@@ -204,43 +221,18 @@
         return nil;
     }
 
-    NSMutableData *deviceData = [NSMutableData dataWithLength:(NSUInteger)_dataSize];
-    const unsigned char *sourceBytes = bitmap.bitmapData;
+    NSUInteger outputLength = pixelCount * 3;
+    NSMutableData *deviceData = [NSMutableData dataWithLength:outputLength];
     unsigned char *destinationBytes = deviceData.mutableBytes;
     NSUInteger destinationLength = 0;
-    if (bitmap.hasAlpha) {
-        if (samplesPerPixel != 4 || sourceLength % samplesPerPixel != 0) {
-            if (error) {
-                *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                             code:NSFileReadCorruptFileError
-                                         userInfo:@{NSLocalizedDescriptionKey: @"The image bitmap has an unsupported alpha format."}];
-            }
-            return nil;
-        }
-        for (NSUInteger sourceIndex = 0; sourceIndex < sourceLength; sourceIndex++) {
-            if (sourceIndex % samplesPerPixel == samplesPerPixel - 1) {
-                continue;
-            }
-            if (destinationLength >= deviceData.length) {
-                if (error) {
-                    *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                                 code:NSFileWriteOutOfSpaceError
-                                             userInfo:@{NSLocalizedDescriptionKey: @"The converted image is larger than the keyboard's image buffer."}];
-                }
-                return nil;
-            }
-            destinationBytes[destinationLength++] = sourceBytes[sourceIndex];
-        }
-    } else {
-        destinationLength = MIN(sourceLength, deviceData.length);
-        memcpy(destinationBytes, sourceBytes, destinationLength);
-        if (sourceLength > deviceData.length) {
-            if (error) {
-                *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                             code:NSFileWriteOutOfSpaceError
-                                         userInfo:@{NSLocalizedDescriptionKey: @"The converted image is larger than the keyboard's image buffer."}];
-            }
-            return nil;
+    const unsigned char *sourceBytes = bitmap.bitmapData;
+    for (NSUInteger y = 0; y < pixelHeight; y++) {
+        const unsigned char *sourceRow = sourceBytes + y * bitmap.bytesPerRow;
+        for (NSUInteger x = 0; x < pixelWidth; x++) {
+            const unsigned char *sourcePixel = sourceRow + x * samplesPerPixel;
+            destinationBytes[destinationLength++] = sourcePixel[0];
+            destinationBytes[destinationLength++] = sourcePixel[1];
+            destinationBytes[destinationLength++] = sourcePixel[2];
         }
     }
     return deviceData;

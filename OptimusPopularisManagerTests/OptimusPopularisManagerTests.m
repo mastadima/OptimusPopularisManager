@@ -97,15 +97,15 @@
     XCTAssertNotNil(error);
 }
 
-- (void)testDeviceImageDataHasFixedSizeAndZeroPadding
+- (void)testDeviceImageDataUsesTightlyPackedRGBPixels
 {
     OPMKeyButton *key = [[OPMKeyButton alloc] initWithButtonIndex:1
-                                                             size:NSMakeSize(2, 2)
-                                                         dataSize:16];
-    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(2, 2)];
+                                                             size:NSMakeSize(104, 72)
+                                                         dataSize:22528];
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(104, 72)];
     [image lockFocus];
     [[NSColor redColor] setFill];
-    NSRectFill(NSMakeRect(0, 0, 2, 2));
+    NSRectFill(NSMakeRect(0, 0, 104, 72));
     [image unlockFocus];
 
     NSError *error = nil;
@@ -115,14 +115,11 @@
     if (!data) {
         return;
     }
-    XCTAssertEqual(data.length, 16u);
+    XCTAssertEqual(data.length, 22464u);
     const uint8_t *bytes = data.bytes;
     XCTAssertGreaterThan(bytes[0], 200);
     XCTAssertLessThan(bytes[1], 10);
     XCTAssertLessThan(bytes[2], 10);
-    for (NSUInteger index = 12; index < data.length; index++) {
-        XCTAssertEqual(bytes[index], 0);
-    }
 }
 
 - (void)testDeviceImageDataRejectsBufferSmallerThanPixels

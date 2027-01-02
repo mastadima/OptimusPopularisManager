@@ -141,35 +141,6 @@ static NSLock *OPMDiagnosticLogLock;
     return [self deviceDirectoryURL] != nil;
 }
 
-+ (BOOL)writeDataInPlace:(NSData *)data toURL:(NSURL *)url error:(NSError **)error
-{
-    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:url.path];
-    if (!handle) {
-        if (error) {
-            *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                         code:NSFileWriteNoPermissionError
-                                     userInfo:@{NSLocalizedDescriptionKey: @"Could not open the existing device file for writing."}];
-        }
-        return NO;
-    }
-
-    @try {
-        [handle seekToFileOffset:0];
-        [handle writeData:data];
-        [handle synchronizeFile];
-        [handle closeFile];
-        return YES;
-    } @catch (NSException *exception) {
-        [handle closeFile];
-        if (error) {
-            *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                         code:NSFileWriteUnknownError
-                                     userInfo:@{NSLocalizedDescriptionKey: exception.reason ?: @"Could not update the existing device file."}];
-        }
-        return NO;
-    }
-}
-
 + (BOOL)writeData:(NSData *)data toRelativePath:(NSString *)relativePath error:(NSError **)error
 {
     if (!data || relativePath.length == 0 || relativePath.isAbsolutePath) {
@@ -229,24 +200,20 @@ static NSLock *OPMDiagnosticLogLock;
     }
 
     NSDictionary *existingAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:destinationURL.path error:nil];
-    NSNumber *existingSize = existingAttributes[NSFileSize];
-    BOOL existingFileHasMatchingSize = existingSize && existingSize.unsignedLongLongValue == data.length;
     NSMutableDictionary *details = [@{@"path": relativePath,
                                       @"bytes": @(data.length),
                                       @"volume": volumeURL.lastPathComponent ?: @"(unknown)",
                                       @"freeBytesBefore": freeBytes ?: @"unknown",
                                       @"totalBytes": totalBytes ?: @"unknown",
-                                      @"existingBytes": existingSize ?: @"none",
-                                      @"writeMode": existingFileHasMatchingSize ? @"in-place update" : @"atomic replacement for new or differently sized file"} mutableCopy];
+                                      @"existingBytes": existingAttributes[NSFileSize] ?: @"none",
+                                      @"writeMode": @"atomic replacement"} mutableCopy];
     if ([relativePath isEqualToString:@"order.sys"]) {
         NSString *command = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         if (command) details[@"command"] = command;
     }
 
     NSError *writeError = nil;
-    BOOL written = existingFileHasMatchingSize
-        ? [self writeDataInPlace:data toURL:destinationURL error:&writeError]
-        : [data writeToURL:destinationURL options:NSDataWritingAtomic error:&writeError];
+    BOOL written = [data writeToURL:destinationURL options:NSDataWritingAtomic error:&writeError];
     if (error) {
         *error = writeError;
     }

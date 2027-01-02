@@ -32,6 +32,7 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/OptimusPopularisManager" \
             CODE_SIGNING_ALLOWED=NO \
+            ENABLE_TESTABILITY=YES \
             test
 
       - name: Package app

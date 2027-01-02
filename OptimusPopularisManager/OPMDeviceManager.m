@@ -249,20 +249,23 @@ static NSLock *OPMDiagnosticLogLock;
     }
 
     NSDictionary *existingAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:destinationURL.path error:nil];
+    BOOL isBrightnessCommand = [relativePath isEqualToString:@"order.sys"];
     NSMutableDictionary *details = [@{@"path": relativePath,
                                       @"bytes": @(data.length),
                                       @"volume": volumeURL.lastPathComponent ?: @"(unknown)",
                                       @"freeBytesBefore": freeBytes ?: @"unknown",
                                       @"totalBytes": totalBytes ?: @"unknown",
                                       @"existingBytes": existingAttributes[NSFileSize] ?: @"none",
-                                      @"writeMode": @"atomic replacement"} mutableCopy];
-    if ([relativePath isEqualToString:@"order.sys"]) {
+                                      @"writeMode": isBrightnessCommand ? @"direct overwrite" : @"atomic replacement"} mutableCopy];
+    if (isBrightnessCommand) {
         NSString *command = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         if (command) details[@"command"] = command;
     }
 
     NSError *writeError = nil;
-    BOOL written = [data writeToURL:destinationURL options:NSDataWritingAtomic error:&writeError];
+    BOOL written = [data writeToURL:destinationURL
+                            options:isBrightnessCommand ? 0 : NSDataWritingAtomic
+                              error:&writeError];
     if (error) {
         *error = writeError;
     }

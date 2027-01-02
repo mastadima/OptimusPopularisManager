@@ -107,18 +107,30 @@
         return;
     }
 
+    [OPMDeviceManager appendDiagnosticEvent:@"key image update requested"
+                                    details:@{@"key": @(_index), @"generation": @(generation)}];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSImage *image = [self prepareImageForDisplay:newImage size:self->_size];
         NSError *encodingError = nil;
         NSData *imageData = [self deviceDataForImage:image error:&encodingError];
         if (!imageData) {
+            [OPMDeviceManager appendDiagnosticEvent:@"key image encoding failed"
+                                            details:@{@"key": @(self->_index),
+                                                      @"width": @(self->_size.width),
+                                                      @"height": @(self->_size.height),
+                                                      @"bufferBytes": @(self->_dataSize),
+                                                      @"error": encodingError.localizedDescription ?: @"unknown error"}];
             NSLog(@"Could not encode key %ld image: %@", (long)self->_index, encodingError);
             return;
         }
 
+        [OPMDeviceManager appendDiagnosticEvent:@"key image encoded"
+                                        details:@{@"key": @(self->_index), @"bytes": @(imageData.length)}];
         [[OPMUpdateQueue sharedQueue]addOperationWithBlock:^{
             @synchronized (self) {
                 if (generation != self->_imageUpdateGeneration) {
+                    [OPMDeviceManager appendDiagnosticEvent:@"key image write superseded"
+                                                    details:@{@"key": @(self->_index), @"generation": @(generation)}];
                     return;
                 }
             }

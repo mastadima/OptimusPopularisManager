@@ -16,6 +16,7 @@
 - (OPMKeyboard *)initWithType:(NSString *)type;
 - (OPMKeyboardView *)keyboardView;
 - (void)updateButton:(NSString *)index withImage:(NSImage *)image;
+- (void)updateButtonLocally:(NSString *)index withImage:(NSImage *)image;
 - (void)resetButtonImages;
 
 @end

@@ -64,6 +64,14 @@
     }
 }
 
+- (void)updateButtonLocally:(NSString *)index withImage:(NSImage *)image
+{
+    if ([[_keyDictionary objectForKey:@"screenSizes"] objectForKey:index]) {
+        OPMKeyButton *button = [[[_keyDictionary objectForKey:@"screenSizes"] objectForKey:index]objectForKey:@"button"];
+        [button setImageLocally:image];
+    }
+}
+
 - (void)resetButtonImages
 {
     [_defaultImages enumerateKeysAndObjectsUsingBlock:^(NSString *index, NSImage *image, BOOL *stop) {

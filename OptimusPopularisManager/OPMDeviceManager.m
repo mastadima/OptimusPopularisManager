@@ -183,6 +183,17 @@ static NSLock *OPMDiagnosticLogLock;
         return NO;
     }
 
+    if ([relativePath isEqualToString:@"layout.sys"]) {
+        NSError *writeError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                  code:NSFileWriteNoPermissionError
+                                              userInfo:@{NSLocalizedDescriptionKey: @"Refusing to overwrite the keyboard layout without verified layout data."}];
+        if (error) *error = writeError;
+        [self appendDiagnosticEvent:@"write rejected" details:@{@"path": relativePath,
+                                                                 @"error": writeError.localizedDescription}];
+        [self postWriteResultForPath:relativePath error:writeError byteCount:data.length];
+        return NO;
+    }
+
     NSURL *deviceURL = [self deviceDirectoryURL];
     if (!deviceURL) {
         NSError *writeError = [NSError errorWithDomain:OPMDeviceManagerErrorDomain
@@ -218,35 +229,24 @@ static NSLock *OPMDiagnosticLogLock;
     }
 
     NSDictionary *existingAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:destinationURL.path error:nil];
+    NSNumber *existingSize = existingAttributes[NSFileSize];
+    BOOL existingFileHasMatchingSize = existingSize && existingSize.unsignedLongLongValue == data.length;
     NSMutableDictionary *details = [@{@"path": relativePath,
                                       @"bytes": @(data.length),
                                       @"volume": volumeURL.lastPathComponent ?: @"(unknown)",
                                       @"freeBytesBefore": freeBytes ?: @"unknown",
                                       @"totalBytes": totalBytes ?: @"unknown",
-                                      @"existingBytes": existingAttributes[NSFileSize] ?: @"none",
-                                      @"writeMode": @"atomic replacement"} mutableCopy];
+                                      @"existingBytes": existingSize ?: @"none",
+                                      @"writeMode": existingFileHasMatchingSize ? @"in-place update" : @"atomic replacement for new or differently sized file"} mutableCopy];
     if ([relativePath isEqualToString:@"order.sys"]) {
         NSString *command = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         if (command) details[@"command"] = command;
     }
 
     NSError *writeError = nil;
-    BOOL written = [data writeToURL:destinationURL options:NSDataWritingAtomic error:&writeError];
-    if (!written && [writeError.domain isEqualToString:NSCocoaErrorDomain] &&
-        writeError.code == NSFileWriteOutOfSpaceError &&
-        [existingAttributes[NSFileSize] unsignedLongLongValue] == data.length) {
-        NSError *fallbackError = nil;
-        if ([self writeDataInPlace:data toURL:destinationURL error:&fallbackError]) {
-            details[@"atomicError"] = writeError.localizedDescription ?: @"out of space";
-            details[@"writeMode"] = @"in-place update after atomic write ran out of space";
-            writeError = nil;
-            written = YES;
-        } else {
-            details[@"atomicError"] = writeError.localizedDescription ?: @"out of space";
-            details[@"writeMode"] = @"in-place update fallback failed";
-            writeError = fallbackError ?: writeError;
-        }
-    }
+    BOOL written = existingFileHasMatchingSize
+        ? [self writeDataInPlace:data toURL:destinationURL error:&writeError]
+        : [data writeToURL:destinationURL options:NSDataWritingAtomic error:&writeError];
     if (error) {
         *error = writeError;
     }

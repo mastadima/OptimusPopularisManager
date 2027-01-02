@@ -11,6 +11,7 @@
 #import "../OptimusPopularisManager/OPMDeviceManager.h"
 #import "../OptimusPopularisManager/OPMProfileStore.h"
 #import "../OptimusPopularisManager/OPMMediaImporter.h"
+#import <string.h>
 
 @interface OptimusPopularisManagerTests : XCTestCase
 
@@ -120,6 +121,44 @@
     XCTAssertGreaterThan(bytes[0], 200);
     XCTAssertLessThan(bytes[1], 10);
     XCTAssertLessThan(bytes[2], 10);
+}
+
+- (void)testDeviceImageDataPreservesImageOrientation
+{
+    const uint8_t pixels[] = {
+        255, 0, 0, 255, 0, 0, 0, 255,
+        0, 0, 255, 255, 255, 255, 255, 255
+    };
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                     pixelsWide:2
+                                                                     pixelsHigh:2
+                                                                  bitsPerSample:8
+                                                                samplesPerPixel:4
+                                                                       hasAlpha:YES
+                                                                       isPlanar:NO
+                                                                 colorSpaceName:NSDeviceRGBColorSpace
+                                                                    bytesPerRow:8
+                                                                   bitsPerPixel:32];
+    memcpy(bitmap.bitmapData, pixels, sizeof(pixels));
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(2, 2)];
+    [image addRepresentation:bitmap];
+    OPMKeyButton *key = [[OPMKeyButton alloc] initWithButtonIndex:1
+                                                             size:NSMakeSize(2, 2)
+                                                         dataSize:16];
+
+    NSError *error = nil;
+    NSData *data = [key deviceDataForImage:image error:&error];
+
+    XCTAssertNotNil(data, @"%@", error);
+    if (!data) {
+        return;
+    }
+    const uint8_t expected[] = {
+        255, 0, 0, 0, 255, 0,
+        0, 0, 255, 255, 255, 255
+    };
+    XCTAssertEqual(data.length, sizeof(expected));
+    XCTAssertEqual(memcmp(data.bytes, expected, sizeof(expected)), 0);
 }
 
 - (void)testDeviceImageCanBeRestoredFromPackedRGBData

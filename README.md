@@ -21,6 +21,9 @@ The experimental Swift/SwiftUI MVP includes:
   live USB HID protocol.
 - A three-zone SwiftUI configurator: layer list, 78-key virtual keyboard,
   and Display/Action inspector with macro editing.
+- The experimental MVP interface is Mock-only. Physical keyboard images and
+  brightness are handled by the main configurator; the MVP does not write
+  layer frames to the device.
 - A `hidutil` helper for VID `0x4d9` / PID `0x22` consumer-control devices.
   It is only run explicitly from the Tools menu.
 
@@ -28,7 +31,8 @@ The main configurator detects the mounted `VOPTIMUS` storage directory and
 uses the existing per-key file-write implementation for images and the
 `order.sys` brightness command. It does not use a live USB HID protocol. The
 experimental MVP's Mock transport is virtual-only; its MSD and Live transport
-choices do not send frames to the keyboard.
+transports do not send frames to the keyboard and are intentionally not
+selectable in the MVP interface.
 
 > **Important:** GIFs and videos are currently imported as a single still
 > frame. Macro definitions are saved on the Mac and are not yet sent to the

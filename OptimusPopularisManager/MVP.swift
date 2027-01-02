@@ -1164,17 +1164,9 @@ struct MVPMainView: View {
                             model.fixAccessibility()
                         }
                     }
-                    Picker("Режим", selection: $model.transportMode) {
-                        Text("Mock — только экран").tag("Mock")
-                        Text("MSD — не поддерживается").tag("MSD")
-                        Text("Live — недоступен").tag("Live")
-                    }
-                    .frame(width: 205)
+                    Label("Mock — только виртуальный режим", systemImage: "display")
+                        .font(.caption)
                     Button("Test Layer") { model.refresh() }
-                    Button("Test MSD") {
-                        model.transportMode = "MSD"
-                        Task { await model.applyMSD() }
-                    }
                     Button("Run selected") {
                         let action = model.keyConfig(for: model.selectedKeyIndex).action
                         if let action { Task { await model.runAction(action) } }

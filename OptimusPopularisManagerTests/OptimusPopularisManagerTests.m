@@ -122,6 +122,49 @@
     XCTAssertLessThan(bytes[2], 10);
 }
 
+- (void)testDeviceImageCanBeRestoredFromPackedRGBData
+{
+    OPMKeyButton *key = [[OPMKeyButton alloc] initWithButtonIndex:1
+                                                             size:NSMakeSize(2, 2)
+                                                         dataSize:16];
+    const uint8_t pixels[] = {
+        255, 0, 0, 255, 0, 0,
+        255, 0, 0, 255, 0, 0
+    };
+
+    NSError *error = nil;
+    NSImage *image = [key imageFromDeviceData:[NSData dataWithBytes:pixels length:sizeof(pixels)] error:&error];
+
+    XCTAssertNotNil(image, @"%@", error);
+    if (!image) {
+        return;
+    }
+    XCTAssertEqualWithAccuracy(image.size.width, 2.0, 0.0);
+    XCTAssertEqualWithAccuracy(image.size.height, 2.0, 0.0);
+    NSBitmapImageRep *bitmap = (NSBitmapImageRep *)image.representations.firstObject;
+    XCTAssertNotNil(bitmap);
+    if (!bitmap) {
+        return;
+    }
+    XCTAssertEqual(bitmap.samplesPerPixel, 3);
+    XCTAssertEqual(bitmap.bitmapData[0], 255);
+    XCTAssertEqual(bitmap.bitmapData[1], 0);
+    XCTAssertEqual(bitmap.bitmapData[2], 0);
+}
+
+- (void)testDeviceImageRejectsShortPackedRGBData
+{
+    OPMKeyButton *key = [[OPMKeyButton alloc] initWithButtonIndex:1
+                                                             size:NSMakeSize(2, 2)
+                                                         dataSize:16];
+
+    NSError *error = nil;
+    NSImage *image = [key imageFromDeviceData:[NSData dataWithLength:11] error:&error];
+
+    XCTAssertNil(image);
+    XCTAssertNotNil(error);
+}
+
 - (void)testDeviceImageDataRejectsBufferSmallerThanPixels
 {
     OPMKeyButton *key = [[OPMKeyButton alloc] initWithButtonIndex:1

@@ -34,6 +34,11 @@ experimental MVP's Mock transport is virtual-only; its MSD and Live transport
 transports do not send frames to the keyboard and are intentionally not
 selectable in the MVP interface.
 
+Use **Считать изображения** to preview packed RGB frames already present in
+`VOPTIMUS/dynamic`. The displayed brightness value is read from `order.sys`.
+Both indicate storage contents only; this app cannot confirm that the keyboard
+firmware has applied them.
+
 > **Important:** GIFs and videos are currently imported as a single still
 > frame. Macro definitions are saved on the Mac and are not yet sent to the
 > keyboard. Animated playback and on-device macros need verification against

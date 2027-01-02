@@ -22,6 +22,8 @@
 }
 
 - (void)setImage:(NSImage *)newImage writeToDevice:(BOOL)writeToDevice;
+- (void)restoreImage:(NSImage *)image generation:(NSUInteger)generation;
+- (void)reportImageWriteFailure:(NSError *)error;
 
 @property (readwrite,nonatomic) NSInteger index;
 
@@ -99,7 +101,9 @@
         return;
     }
     NSUInteger generation;
+    NSImage *previousImage;
     @synchronized (self) {
+        previousImage = _currentImage;
         _currentImage = newImage;
         generation = ++_imageUpdateGeneration;
     }
@@ -121,6 +125,8 @@
                                                       @"bufferBytes": @(self->_dataSize),
                                                       @"error": encodingError.localizedDescription ?: @"unknown error"}];
             NSLog(@"Could not encode key %ld image: %@", (long)self->_index, encodingError);
+            [self restoreImage:previousImage generation:generation];
+            [self reportImageWriteFailure:encodingError];
             return;
         }
 
@@ -136,11 +142,32 @@
             }
             NSError *error = nil;
             NSString *relativePath = [NSString stringWithFormat:@"dynamic/%03ld.sys", (long)self->_index];
-            if (![OPMDeviceManager writeData:imageData toRelativePath:relativePath error:&error] &&
-                ![error.domain isEqualToString:OPMDeviceManagerErrorDomain]) {
+            if (![OPMDeviceManager writeData:imageData toRelativePath:relativePath error:&error]) {
+                [self restoreImage:previousImage generation:generation];
                 NSLog(@"Could not update key %ld: %@", (long)self->_index, error);
             }
         }];
+    });
+}
+
+- (void)restoreImage:(NSImage *)image generation:(NSUInteger)generation
+{
+    @synchronized (self) {
+        if (generation == _imageUpdateGeneration) {
+            _currentImage = image;
+        }
+    }
+}
+
+- (void)reportImageWriteFailure:(NSError *)error
+{
+    NSString *relativePath = [NSString stringWithFormat:@"dynamic/%03ld.sys", (long)_index];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:OPMDeviceWriteDidCompleteNotification
+                                                            object:self
+                                                          userInfo:@{OPMDeviceWritePathKey: relativePath,
+                                                                     OPMDeviceWriteByteCountKey: @0,
+                                                                     OPMDeviceWriteErrorKey: error}];
     });
 }
 
@@ -194,48 +221,120 @@
         return nil;
     }
 
-    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithData:image.TIFFRepresentation];
-    if (!bitmap || !bitmap.bitmapData || bitmap.isPlanar) {
+    NSUInteger pixelWidth = (NSUInteger)_size.width;
+    NSUInteger pixelHeight = (NSUInteger)_size.height;
+    NSUInteger pixelCount = pixelWidth * pixelHeight;
+    if (pixelWidth == 0 || pixelHeight == 0 || pixelCount > (NSUInteger)_dataSize / 3) {
         if (error) {
             *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                         code:NSFileReadUnknownError
-                                     userInfo:@{NSLocalizedDescriptionKey: @"Could not read the converted image bitmap."}];
+                                     code:NSFileReadCorruptFileError
+                                     userInfo:@{NSLocalizedDescriptionKey: @"The key display dimensions are invalid for this image buffer."}];
         }
         return nil;
     }
 
-    NSUInteger pixelWidth = (NSUInteger)bitmap.pixelsWide;
-    NSUInteger pixelHeight = (NSUInteger)bitmap.pixelsHigh;
-    NSUInteger pixelCount = pixelWidth * pixelHeight;
-    NSUInteger samplesPerPixel = (NSUInteger)bitmap.samplesPerPixel;
-    NSUInteger minimumRowBytes = pixelWidth * samplesPerPixel;
-    if (pixelCount == 0 ||
-        (bitmap.hasAlpha ? samplesPerPixel != 4 : samplesPerPixel != 3) ||
-        bitmap.bytesPerRow < minimumRowBytes ||
-        pixelCount > (NSUInteger)_dataSize / 3) {
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                   pixelsWide:(NSInteger)pixelWidth
+                                                                   pixelsHigh:(NSInteger)pixelHeight
+                                                                bitsPerSample:8
+                                                              samplesPerPixel:3
+                                                                     hasAlpha:NO
+                                                                     isPlanar:NO
+                                                               colorSpaceName:NSDeviceRGBColorSpace
+                                                                 bytesPerRow:0
+                                                                bitsPerPixel:0];
+    if (!bitmap || !bitmap.bitmapData) {
         if (error) {
             *error = [NSError errorWithDomain:NSCocoaErrorDomain
-                                         code:NSFileReadCorruptFileError
-                                     userInfo:@{NSLocalizedDescriptionKey: @"The converted bitmap dimensions are invalid for this key."}];
+                                     code:NSFileReadUnknownError
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Could not create an RGB bitmap for the keyboard display."}];
         }
         return nil;
     }
 
     NSUInteger outputLength = pixelCount * 3;
+    NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    if (!context) {
+        if (error) {
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain
+                                     code:NSFileReadUnknownError
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Could not create an image graphics context."}];
+        }
+        return nil;
+    }
+
+    NSRect imageRect = NSMakeRect(0, 0, pixelWidth, pixelHeight);
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:context];
+    [[NSColor whiteColor] setFill];
+    NSRectFill(imageRect);
+    [image drawInRect:imageRect
+             fromRect:NSZeroRect
+            operation:NSCompositingOperationSourceOver
+             fraction:1.0
+       respectFlipped:NO
+                hints:nil];
+    [context flushGraphics];
+    [NSGraphicsContext restoreGraphicsState];
+
     NSMutableData *deviceData = [NSMutableData dataWithLength:outputLength];
     unsigned char *destinationBytes = deviceData.mutableBytes;
-    NSUInteger destinationLength = 0;
     const unsigned char *sourceBytes = bitmap.bitmapData;
+    NSUInteger packedRowBytes = pixelWidth * 3;
     for (NSUInteger y = 0; y < pixelHeight; y++) {
-        const unsigned char *sourceRow = sourceBytes + y * bitmap.bytesPerRow;
-        for (NSUInteger x = 0; x < pixelWidth; x++) {
-            const unsigned char *sourcePixel = sourceRow + x * samplesPerPixel;
-            destinationBytes[destinationLength++] = sourcePixel[0];
-            destinationBytes[destinationLength++] = sourcePixel[1];
-            destinationBytes[destinationLength++] = sourcePixel[2];
-        }
+        memcpy(destinationBytes + y * packedRowBytes,
+               sourceBytes + y * bitmap.bytesPerRow,
+               packedRowBytes);
     }
     return deviceData;
+}
+
+- (NSImage *)imageFromDeviceData:(NSData *)data error:(NSError **)error
+{
+    NSUInteger pixelWidth = (NSUInteger)_size.width;
+    NSUInteger pixelHeight = (NSUInteger)_size.height;
+    NSUInteger pixelCount = pixelWidth * pixelHeight;
+    NSUInteger packedLength = pixelCount * 3;
+    if (!data || pixelWidth == 0 || pixelHeight == 0 || data.length < packedLength) {
+        if (error) {
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain
+                                     code:NSFileReadCorruptFileError
+                                     userInfo:@{NSLocalizedDescriptionKey: @"The device image file is shorter than its packed RGB frame."}];
+        }
+        return nil;
+    }
+
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                   pixelsWide:(NSInteger)pixelWidth
+                                                                   pixelsHigh:(NSInteger)pixelHeight
+                                                                bitsPerSample:8
+                                                              samplesPerPixel:3
+                                                                     hasAlpha:NO
+                                                                     isPlanar:NO
+                                                               colorSpaceName:NSDeviceRGBColorSpace
+                                                                 bytesPerRow:0
+                                                                bitsPerPixel:0];
+    if (!bitmap || !bitmap.bitmapData) {
+        if (error) {
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain
+                                     code:NSFileReadUnknownError
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Could not create an RGB image from the device frame."}];
+        }
+        return nil;
+    }
+
+    const unsigned char *sourceBytes = data.bytes;
+    NSUInteger packedRowBytes = pixelWidth * 3;
+    unsigned char *destinationBytes = bitmap.bitmapData;
+    for (NSUInteger y = 0; y < pixelHeight; y++) {
+        memcpy(destinationBytes + y * bitmap.bytesPerRow,
+               sourceBytes + y * packedRowBytes,
+               packedRowBytes);
+    }
+
+    NSImage *image = [[NSImage alloc] initWithSize:_size];
+    [image addRepresentation:bitmap];
+    return image;
 }
 
 @end

@@ -23,6 +23,7 @@ typedef NS_ENUM(NSInteger, OPMDeviceManagerErrorCode) {
 + (NSData *)diagnosticLogData;
 + (void)appendDiagnosticEvent:(NSString *)event details:(NSDictionary<NSString *, id> *)details;
 + (void)recordCurrentDeviceStatus;
++ (NSData *)readDataAtRelativePath:(NSString *)relativePath error:(NSError **)error;
 + (BOOL)writeData:(NSData *)data toRelativePath:(NSString *)relativePath error:(NSError **)error;
 
 @end

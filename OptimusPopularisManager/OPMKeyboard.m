@@ -72,6 +72,56 @@
     }
 }
 
+- (NSUInteger)loadDeviceImagesFromStorage
+{
+    NSURL *deviceURL = [OPMDeviceManager deviceDirectoryURL];
+    if (!deviceURL) {
+        [OPMDeviceManager appendDiagnosticEvent:@"device image read skipped"
+                                        details:@{@"reason": @"VOPTIMUS not mounted"}];
+        return 0;
+    }
+
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSUInteger loadedCount = 0;
+    NSUInteger failedCount = 0;
+    for (NSInteger keyIndex = 1; keyIndex <= 78; keyIndex++) {
+        NSString *key = [NSString stringWithFormat:@"%ld", (long)keyIndex];
+        NSString *relativePath = [NSString stringWithFormat:@"dynamic/%03ld.sys", (long)keyIndex];
+        NSURL *fileURL = [[deviceURL URLByAppendingPathComponent:@"dynamic" isDirectory:YES]
+                          URLByAppendingPathComponent:[NSString stringWithFormat:@"%03ld.sys", (long)keyIndex]];
+        if (![fileManager fileExistsAtPath:fileURL.path]) {
+            continue;
+        }
+
+        NSError *readError = nil;
+        NSData *data = [OPMDeviceManager readDataAtRelativePath:relativePath error:&readError];
+        if (!data) {
+            failedCount++;
+            continue;
+        }
+
+        NSDictionary *keyInfo = [[_keyDictionary objectForKey:@"screenSizes"] objectForKey:key];
+        OPMKeyButton *button = keyInfo[@"button"];
+        NSError *imageError = nil;
+        NSImage *image = [button imageFromDeviceData:data error:&imageError];
+        if (!image) {
+            failedCount++;
+            [OPMDeviceManager appendDiagnosticEvent:@"device image decode failed"
+                                            details:@{@"key": @(keyIndex),
+                                                      @"bytes": @(data.length),
+                                                      @"error": imageError.localizedDescription ?: @"unknown error"}];
+            continue;
+        }
+        [button setImageLocally:image];
+        loadedCount++;
+    }
+
+    [_keyboardView refreshImages];
+    [OPMDeviceManager appendDiagnosticEvent:@"device images loaded"
+                                    details:@{@"loaded": @(loadedCount), @"failed": @(failedCount)}];
+    return loadedCount;
+}
+
 - (void)resetButtonImages
 {
     [_defaultImages enumerateKeysAndObjectsUsingBlock:^(NSString *index, NSImage *image, BOOL *stop) {

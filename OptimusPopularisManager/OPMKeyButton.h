@@ -20,5 +20,6 @@
 -(void)setImage:(NSImage *)newImage;
 - (void)setImageLocally:(NSImage *)newImage;
 - (NSData *)deviceDataForImage:(NSImage *)image error:(NSError **)error;
+- (NSImage *)imageFromDeviceData:(NSData *)data error:(NSError **)error;
 
 @end

@@ -17,6 +17,7 @@
 - (OPMKeyboardView *)keyboardView;
 - (void)updateButton:(NSString *)index withImage:(NSImage *)image;
 - (void)updateButtonLocally:(NSString *)index withImage:(NSImage *)image;
+- (NSUInteger)loadDeviceImagesFromStorage;
 - (void)resetButtonImages;
 
 @end

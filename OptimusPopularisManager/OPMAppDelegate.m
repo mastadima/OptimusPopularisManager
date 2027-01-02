@@ -43,6 +43,9 @@ static const CGFloat OPMInspectorWidth = 350.0;
     BOOL _automaticSwitchingEnabled;
 }
 
+- (NSUInteger)reloadImagesFromDevice;
+- (void)reloadBrightnessFromDevice;
+
 @end
 
 @implementation OPMAppDelegate
@@ -73,6 +76,9 @@ static const CGFloat OPMInspectorWidth = 350.0;
     [_keyboardView selectKeyIndex:_selectedKeyIndex];
     [self showInspectorTab:0];
     [self updateDeviceStatus];
+    if ([OPMKeyboard isAvailable]) {
+        [self reloadImagesFromDevice];
+    }
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(keyboardImageDidChange:)
@@ -255,10 +261,10 @@ static const CGFloat OPMInspectorWidth = 350.0;
     exportLogButton.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     [_keyboardPanel addSubview:exportLogButton];
 
-    NSButton *retryButton = [self buttonWithTitle:@"Проверить"
+    NSButton *retryButton = [self buttonWithTitle:@"Считать изображения"
                                             frame:NSMakeRect(width - 142, height - 66, 128, 28)
                                            action:@selector(scanForKeyboard:)];
-    retryButton.toolTip = @"Проверить, подключён ли том клавиатуры. Массовая отправка отключена до проверки протокола.";
+    retryButton.toolTip = @"Прочитать динамические изображения с тома VOPTIMUS; ничего не записывает на клавиатуру.";
     retryButton.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     [_keyboardPanel addSubview:retryButton];
 
@@ -487,12 +493,18 @@ static const CGFloat OPMInspectorWidth = 350.0;
 - (void)deviceMountChanged:(NSNotification *)notification
 {
     [self updateDeviceStatus];
+    if ([OPMKeyboard isAvailable]) {
+        [self reloadImagesFromDevice];
+    }
     [OPMDeviceManager recordCurrentDeviceStatus];
 }
 
 - (IBAction)scanForKeyboard:(id)sender
 {
     [self updateDeviceStatus];
+    if ([OPMKeyboard isAvailable]) {
+        [self reloadImagesFromDevice];
+    }
     [OPMDeviceManager recordCurrentDeviceStatus];
 }
 
@@ -530,10 +542,52 @@ static const CGFloat OPMInspectorWidth = 350.0;
 {
     BOOL connected = [OPMKeyboard isAvailable];
     _deviceStatusField.stringValue = connected
-        ? @"Найден том VOPTIMUS. Массовая запись отключена; проверяйте изменения по одной клавише."
-        : @"Том VOPTIMUS не найден. Подключите клавиатуру и нажмите «Проверить».";
+        ? @"Том VOPTIMUS смонтирован. Ответ прошивки клавиатуры приложением не проверяется."
+        : @"Том VOPTIMUS не найден. Подключите клавиатуру и нажмите «Считать изображения».";
     _deviceStatusField.textColor = connected ? [NSColor systemGreenColor] : [NSColor secondaryLabelColor];
     _brightnessSlider.enabled = connected;
+}
+
+- (NSUInteger)reloadImagesFromDevice
+{
+    [self reloadBrightnessFromDevice];
+    NSUInteger loadedCount = [_keyboard loadDeviceImagesFromStorage];
+    if (loadedCount > 0) {
+        _deviceStatusField.stringValue = [NSString stringWithFormat:@"Считано %lu динамических кадров с VOPTIMUS; ответ прошивки не подтверждён.",
+                                                                    (unsigned long)loadedCount];
+        _deviceStatusField.textColor = [NSColor systemGreenColor];
+    } else {
+        _deviceStatusField.stringValue = @"В VOPTIMUS не найдено читаемых файлов dynamic/*.sys. Проверьте журнал.";
+        _deviceStatusField.textColor = [NSColor secondaryLabelColor];
+    }
+    return loadedCount;
+}
+
+- (void)reloadBrightnessFromDevice
+{
+    NSError *error = nil;
+    NSData *data = [OPMDeviceManager readDataAtRelativePath:@"order.sys" error:&error];
+    NSString *command = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    NSString *value = command.length == 4 && [command hasPrefix:@"b"] ? [command substringFromIndex:1] : nil;
+    NSCharacterSet *nonDigits = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];
+    if (value.length != 3 || [value rangeOfCharacterFromSet:nonDigits].location != NSNotFound) {
+        [OPMDeviceManager appendDiagnosticEvent:@"brightness state unreadable"
+                                        details:@{@"error": error.localizedDescription ?: @"order.sys does not contain bNNN"}];
+        return;
+    }
+
+    NSInteger brightness = value.integerValue;
+    if (brightness < 0 || brightness > 100) {
+        [OPMDeviceManager appendDiagnosticEvent:@"brightness state unreadable"
+                                        details:@{@"command": command, @"error": @"brightness is outside 0...100"}];
+        return;
+    }
+
+    _brightnessSlider.integerValue = brightness;
+    _brightnessValueField.stringValue = [NSString stringWithFormat:@"%ld%%", (long)brightness];
+    _brightnessValueField.toolTip = @"Значение прочитано из order.sys; фактическая яркость клавиатуры не подтверждена.";
+    [OPMDeviceManager appendDiagnosticEvent:@"brightness state loaded"
+                                    details:@{@"command": command, @"value": @(brightness)}];
 }
 
 - (void)deviceWriteDidComplete:(NSNotification *)notification
@@ -544,17 +598,20 @@ static const CGFloat OPMInspectorWidth = 350.0;
         [OPMDeviceManager appendDiagnosticEvent:@"write result shown"
                                         details:@{@"path": path ?: @"unknown",
                                                   @"error": error.localizedDescription ?: @"unknown error"}];
+        if ([path hasPrefix:@"dynamic/"]) {
+            [_keyboardView refreshImages];
+        }
         NSString *errorDescription = error.localizedDescription ?: @"ошибка";
         if ([error.domain isEqualToString:NSCocoaErrorDomain] && error.code == NSFileWriteOutOfSpaceError) {
             errorDescription = @"на томе клавиатуры не осталось свободного места";
         }
-        _deviceStatusField.stringValue = [NSString stringWithFormat:@"Не удалось записать %@: %@. Освободите место на томе и повторите.",
+        _deviceStatusField.stringValue = [NSString stringWithFormat:@"Не удалось записать %@: %@.",
                                                                     path ?: @"файл", errorDescription];
         _deviceStatusField.textColor = [NSColor systemRedColor];
         return;
     }
 
-    _deviceStatusField.stringValue = [NSString stringWithFormat:@"Запись на том VOPTIMUS успешна: %@.",
+    _deviceStatusField.stringValue = [NSString stringWithFormat:@"Файл %@ записан на VOPTIMUS; подтверждение клавиатуры недоступно.",
                                                                 path ?: @"файл"];
     _deviceStatusField.textColor = [NSColor systemGreenColor];
 }

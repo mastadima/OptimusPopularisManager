@@ -141,6 +141,55 @@ static NSLock *OPMDiagnosticLogLock;
     return [self deviceDirectoryURL] != nil;
 }
 
++ (NSData *)readDataAtRelativePath:(NSString *)relativePath error:(NSError **)error
+{
+    if (relativePath.length == 0 || relativePath.isAbsolutePath) {
+        NSError *readError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                 code:NSFileReadInvalidFileNameError
+                                             userInfo:@{NSLocalizedDescriptionKey: @"A relative device path is required."}];
+        if (error) *error = readError;
+        return nil;
+    }
+
+    NSArray<NSString *> *components = [relativePath pathComponents];
+    if ([components containsObject:@".."]) {
+        NSError *readError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                 code:NSFileReadInvalidFileNameError
+                                             userInfo:@{NSLocalizedDescriptionKey: @"The device path cannot escape its VOPTIMUS directory."}];
+        if (error) *error = readError;
+        return nil;
+    }
+
+    NSURL *deviceURL = [self deviceDirectoryURL];
+    if (!deviceURL) {
+        NSError *readError = [NSError errorWithDomain:OPMDeviceManagerErrorDomain
+                                                 code:OPMDeviceManagerErrorNotMounted
+                                             userInfo:@{NSLocalizedDescriptionKey: @"Optimus Popularis storage is not mounted."}];
+        if (error) *error = readError;
+        [self appendDiagnosticEvent:@"device file read failed" details:@{@"path": relativePath,
+                                                                          @"error": readError.localizedDescription}];
+        return nil;
+    }
+
+    NSURL *fileURL = deviceURL;
+    for (NSString *component in components) {
+        fileURL = [fileURL URLByAppendingPathComponent:component];
+    }
+
+    NSError *readError = nil;
+    NSData *data = [NSData dataWithContentsOfURL:fileURL options:0 error:&readError];
+    NSMutableDictionary *details = [@{@"path": relativePath,
+                                      @"result": data ? @"success" : @"failure"} mutableCopy];
+    if (data) {
+        details[@"bytes"] = @(data.length);
+    } else {
+        details[@"error"] = readError.localizedDescription ?: @"unknown error";
+    }
+    [self appendDiagnosticEvent:@"device file read" details:details];
+    if (error) *error = readError;
+    return data;
+}
+
 + (BOOL)writeData:(NSData *)data toRelativePath:(NSString *)relativePath error:(NSError **)error
 {
     if (!data || relativePath.length == 0 || relativePath.isAbsolutePath) {

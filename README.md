@@ -1,13 +1,14 @@
 # Optimus Popularis Manager
 
 Optimus Popularis Manager is a macOS configurator for the Optimus Popularis
-keyboard. Its main window has a profile list on the left, the keyboard layout
-in the center, and a contextual inspector on the right for the selected key,
-profile, and macro draft.
+keyboard. The main window uses the existing device-aware configurator for
+application profiles, per-key image writes, brightness, and local macro drafts.
+The experimental Layers/Macros window is available separately from the main
+window.
 
 ## MVP architecture
 
-The current branch also includes a Swift/SwiftUI MVP foundation:
+The experimental Swift/SwiftUI MVP includes:
 
 - JSON project configuration for layers, conditions, displays, actions, and
   macros in `Application Support/OptimusPopularisManager/Project.json`.
@@ -23,9 +24,11 @@ The current branch also includes a Swift/SwiftUI MVP foundation:
 - A `hidutil` helper for VID `0x4d9` / PID `0x22` consumer-control devices.
   It is only run explicitly from the Tools menu.
 
-This MVP does not yet send live display frames to the device. The legacy
-Objective-C device code remains available in the project but the Swift MVP is
-the active window. Use the Mock transport for safe interface and macro testing.
+The main configurator detects the mounted `VOPTIMUS` storage directory and
+uses the existing per-key file-write implementation for images and the
+`order.sys` brightness command. It does not use a live USB HID protocol. The
+experimental MVP's Mock transport is virtual-only; its MSD and Live transport
+choices do not send frames to the keyboard.
 
 > **Important:** GIFs and videos are currently imported as a single still
 > frame. Macro definitions are saved on the Mac and are not yet sent to the
@@ -46,7 +49,8 @@ the active window. Use the Mock transport for safe interface and macro testing.
   manually or automatically when the active application changes.
 - Edit a macro definition for a key, enter steps manually, or record keyboard
   shortcuts while the recorder is focused. The editor allows up to 32 lines.
-- Adjust keyboard brightness from the main keyboard window.
+- Adjust keyboard brightness from the main keyboard window when `VOPTIMUS` is
+  mounted.
 
 The inspector also includes **Theme** and **Strip** sections to reflect the
 keyboard configurator layout; these sections are visibly marked as not yet
@@ -71,10 +75,10 @@ TEXT:Example text
 WAIT:250
 ```
 
-The editor can record key presses and modifier keys into `KEY:` lines. These
-definitions are drafts stored on the Mac only: this version does not execute
-them or program them into the keyboard. Do not rely on them for live work until
-the device protocol has been tested.
+The legacy editor can record key presses and modifier keys into `KEY:` lines.
+These definitions are drafts stored on the Mac only. The separate experimental
+Layers/Macros window can execute local actions, but neither editor programs
+macros into the keyboard.
 
 ## Requirements
 
@@ -85,17 +89,22 @@ the device protocol has been tested.
 
 ### Accessibility and mock testing
 
-1. Open **System Settings → Privacy & Security → Accessibility**.
-2. Add OptimusPopularisManager to the allowed applications.
-3. Launch the app and keep the **Mock** transport selected.
-4. Add or select a layer, click a virtual key, assign Text/Picture/Date/Time
-   display and a Macro or Shell action, then use **Test Layer**.
-5. Use **Run** or **Run macro** to verify local macro behavior.
-6. The status line in the main window reports whether Accessibility is trusted.
+1. In the main window, check that the status says the `VOPTIMUS` volume was
+   found. If not, reconnect the keyboard and click **Проверить**.
+2. Select a key and choose **Загрузить изображение…**. The app writes that key
+   only; it does not perform a bulk device update.
+3. Use the brightness slider to send a brightness command.
+4. Open **Слои / макросы** to test the experimental local layer and macro UI.
+   In that window, select an `always` layer to see preview changes in Mock.
+5. Grant Accessibility only if testing local key or text macro steps. Use
+   **Настроить доступ** to open macOS privacy settings, then return and verify
+   the status.
 
-The Macro editor rejects more than 32 steps. `CGEvent` key and text actions
-require Accessibility permission. Shell, AppleScript, Automator, and Shortcuts
-actions run local macOS processes only.
+The Macro editor rejects more than 32 steps. Macro definitions are saved on
+the Mac; the experimental window can execute local actions, but macros are not
+programmed into the keyboard. `CGEvent` key and text actions require
+Accessibility permission. Shell, AppleScript, Automator, and Shortcuts actions
+run local macOS processes only.
 
 ### HID consumer-control helper
 

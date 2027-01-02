@@ -34,6 +34,7 @@ static const CGFloat OPMInspectorWidth = 350.0;
     NSSlider *_brightnessSlider;
     NSTextField *_brightnessValueField;
     NSButton *_automaticProfileSwitchingButton;
+    NSWindow *_mvpWindow;
     NSArray<NSDictionary<NSString *, NSString *> *> *_profiles;
     NSMutableArray<OPMMacroEditorWindowController *> *_macroEditorControllers;
     NSString *_selectedProfileBundleIdentifier;
@@ -54,13 +55,6 @@ static const CGFloat OPMInspectorWidth = 350.0;
     _window.styleMask |= NSWindowStyleMaskResizable;
     _window.minSize = NSMakeSize(1320, 760);
     _window.title = @"Optimus Popularis Manager";
-    _window.contentViewController = [[OPMMVPViewController alloc] init];
-    return;
-
-    /*
-     Legacy Objective-C configurator code remains below as reference.
-     The Swift MVP is the active application UI.
-    */
     _keyboard = [[OPMKeyboard alloc] initWithType:@"Popularis"];
     _keyboardView = [_keyboard keyboardView];
     _profileStore = [OPMProfileStore sharedStore];
@@ -244,9 +238,16 @@ static const CGFloat OPMInspectorWidth = 350.0;
     _keyboardTitleField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [_keyboardPanel addSubview:_keyboardTitleField];
 
-    _deviceStatusField = [self labelWithText:@"" frame:NSMakeRect(18, height - 64, width - 276, 42) fontSize:12];
+    _deviceStatusField = [self labelWithText:@"" frame:NSMakeRect(18, height - 64, width - 404, 42) fontSize:12];
     _deviceStatusField.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [_keyboardPanel addSubview:_deviceStatusField];
+
+    NSButton *mvpButton = [self buttonWithTitle:@"Слои / макросы"
+                                          frame:NSMakeRect(width - 392, height - 66, 120, 28)
+                                         action:@selector(openMVPConfigurator:)];
+    mvpButton.toolTip = @"Экспериментальная локальная настройка слоёв и макросов; не отправляет макросы на клавиатуру.";
+    mvpButton.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+    [_keyboardPanel addSubview:mvpButton];
 
     NSButton *exportLogButton = [self buttonWithTitle:@"Экспорт лога…"
                                                 frame:NSMakeRect(width - 264, height - 66, 112, 28)
@@ -298,6 +299,23 @@ static const CGFloat OPMInspectorWidth = 350.0;
     _brightnessValueField.alignment = NSTextAlignmentRight;
     _brightnessValueField.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
     [_keyboardPanel addSubview:_brightnessValueField];
+}
+
+- (void)openMVPConfigurator:(id)sender
+{
+    if (!_mvpWindow) {
+        NSRect frame = NSMakeRect(0, 0, 1320, 760);
+        NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                  NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
+        _mvpWindow = [[NSWindow alloc] initWithContentRect:frame
+                                                  styleMask:style
+                                                    backing:NSBackingStoreBuffered
+                                                      defer:NO];
+        _mvpWindow.title = @"Layers and macros (local MVP)";
+        _mvpWindow.contentViewController = [[OPMMVPViewController alloc] init];
+        [_mvpWindow center];
+    }
+    [_mvpWindow makeKeyAndOrderFront:nil];
 }
 
 - (void)buildInspectorPanel
